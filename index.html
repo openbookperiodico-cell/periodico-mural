@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Periódico Mural</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,sans-serif;color:#25201a;background:#b98a5a;
+    background-image:radial-gradient(#8f653d55 1px,transparent 1.5px),radial-gradient(#e0b98a55 1px,transparent 1.5px);
+    background-size:11px 11px,17px 17px}
+  header{max-width:1100px;margin:24px auto 0;padding:20px 16px;background:#fbf7ea;text-align:center;
+    border-top:6px double #25201a;border-bottom:6px double #25201a}
+  h1{font-family:Georgia,serif;font-size:clamp(2rem,7vw,3.6rem);margin:0}
+  header p{margin:8px 0 0}
+  main{max-width:1100px;margin:auto;padding:16px}
+  .panel{background:#fbf7ea;border-radius:6px;padding:20px;box-shadow:0 4px 12px #0004}
+  h2{font-family:Georgia,serif;margin:0 0 12px}
+  form{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
+  input,select,textarea{font:inherit;padding:10px;border:1px solid #8a7a66;border-radius:4px;background:#fff;color:#25201a;width:100%}
+  .full{grid-column:1/-1}
+  button{font:inherit;cursor:pointer;border:1px solid #25201a;border-radius:4px;padding:10px 16px;background:#fbf7ea;color:#25201a}
+  button.primary,button[aria-pressed="true"]{background:#25201a;color:#fff}
+  button:disabled{opacity:.5;cursor:wait}
+  .trampa{position:absolute;left:-9999px}
+  #estado{margin:0;font-weight:600}
+  .barra{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 16px}
+  .barra input{flex:1;min-width:200px}
+  #muro{display:grid;gap:24px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));align-items:start}
+  .nota{position:relative;padding:28px 18px 16px;background:#fff3a6;box-shadow:3px 6px 10px #0005;
+    transform:rotate(-1deg);overflow-wrap:anywhere}
+  .nota:nth-child(even){transform:rotate(1.2deg)}
+  .nota::before{content:"";position:absolute;top:8px;left:calc(50% - 7px);width:14px;height:14px;border-radius:50%;
+    background:#c0392b;box-shadow:1px 3px 3px #0006}
+  .nota.libro{background:#fffdf4}
+  .nota h3{font-family:Georgia,serif;margin:4px 0}
+  .nota p{margin:8px 0;white-space:pre-wrap}
+  .nota small{display:block;color:#574c3f}
+  .nota a{color:#134f9c;font-weight:600}
+  #mensajeMuro{background:#fbf7ea;padding:12px;border-radius:4px}
+  #aviso{background:#ffe0b2;padding:12px;border-radius:4px}
+  footer{text-align:center;padding:24px 16px}
+  @media(max-width:600px){form{grid-template-columns:1fr}header{margin-top:0}}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>El Periódico Mural</h1>
+  <p>Comparte ligas y libros que valga la pena leer 📌</p>
+</header>
+
+<main>
+  <p id="aviso" hidden><strong>Modo de prueba:</strong> lo que publiques solo lo ves tú y se borra al recargar. Sigue la guía para conectar la base de datos.</p>
+
+  <section class="panel">
+    <h2>Pega tu recomendación</h2>
+    <form id="formulario">
+      <label>Tipo
+        <select name="tipo">
+          <option value="libro">📚 Libro</option>
+          <option value="liga">🔗 Liga</option>
+        </select>
+      </label>
+      <label>Tu nombre o apodo (opcional)
+        <input name="nombre" maxlength="40" autocomplete="nickname">
+      </label>
+      <label><span id="etiquetaTitulo">Título del libro</span>
+        <input name="titulo" required maxlength="120">
+      </label>
+      <label id="campoAutor">Autor o autora (opcional)
+        <input name="autor" maxlength="80">
+      </label>
+      <label class="full"><span id="etiquetaUrl">Liga (opcional)</span>
+        <input name="url" maxlength="500" inputmode="url" placeholder="https://...">
+      </label>
+      <label class="full">¿Por qué lo recomiendas?
+        <textarea name="comentario" rows="3" required maxlength="500"></textarea>
+      </label>
+      <label class="trampa" aria-hidden="true">No llenar
+        <input name="sitio_web" tabindex="-1" autocomplete="off">
+      </label>
+      <div class="full"><button class="primary" id="enviar">📌 Pegar en el mural</button></div>
+      <p id="estado" class="full" role="status"></p>
+    </form>
+  </section>
+
+  <div class="barra">
+    <button type="button" data-filtro="todos" aria-pressed="true">Todo</button>
+    <button type="button" data-filtro="libro" aria-pressed="false">Libros</button>
+    <button type="button" data-filtro="liga" aria-pressed="false">Ligas</button>
+    <input id="buscar" type="search" placeholder="Buscar en las notas cargadas..." aria-label="Buscar">
+  </div>
+
+  <p id="mensajeMuro" role="status">Cargando el mural...</p>
+  <section id="muro" aria-label="Recomendaciones"></section>
+  <p style="text-align:center"><button type="button" id="mas" hidden>Ver más notas</button></p>
+</main>
+
+<footer>Sé respetuoso. Las publicaciones se revisan antes de aparecer. No incluyas datos personales.</footer>
+
+<script>
+// ===== CONFIGURACIÓN: pega aquí los datos de tu proyecto de Supabase =====
+const SUPABASE_URL = "https://ngzfdphruwoagyugepxj.supabase.co";   // ejemplo: https://abcd1234.supabase.co
+const SUPABASE_KEY = "sb_publishable_UDhNWnoXe1vc75OKe5Xr7A_5CF3RrqS";   // llave "publishable" (sb_publishable_...). NUNCA la "secret" ni "service_role"
+// ==========================================================================
+
+const DEMO = !SUPABASE_URL || !SUPABASE_KEY;
+const POR_PAGINA = 60;
+const $ = (s) => document.querySelector(s);
+const form = $("#formulario");
+let notas = [];
+let filtro = "todos";
+
+async function api(ruta, opciones = {}) {
+  const headers = { apikey: SUPABASE_KEY, "Content-Type": "application/json", ...opciones.headers };
+  if (SUPABASE_KEY.startsWith("eyJ")) headers.Authorization = "Bearer " + SUPABASE_KEY; // llave anon antigua
+  const res = await fetch(SUPABASE_URL.replace(/\/+$/, "") + "/rest/v1/" + ruta, { ...opciones, headers });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.message || "Error " + res.status);
+  }
+  return res;
+}
+
+// Solo se permiten ligas http o https (evita "javascript:" y similares)
+function urlSegura(texto) {
+  if (!texto) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(texto) ? texto : "https://" + texto);
+    return ["http:", "https:"].includes(u.protocol) && u.hostname.includes(".") ? u.href : null;
+  } catch { return null; }
+}
+
+// El texto de los usuarios se inserta con textContent, nunca como HTML
+function elemento(etiqueta, texto, padre) {
+  const e = document.createElement(etiqueta);
+  e.textContent = texto;
+  padre.appendChild(e);
+  return e;
+}
+
+function pintar() {
+  const q = $("#buscar").value.trim().toLowerCase();
+  const visibles = notas.filter((n) =>
+    (filtro === "todos" || n.tipo === filtro) &&
+    [n.titulo, n.autor, n.comentario, n.nombre].join(" ").toLowerCase().includes(q));
+  const muro = $("#muro");
+  muro.replaceChildren();
+  for (const n of visibles) {
+    const nota = elemento("article", "", muro);
+    nota.className = "nota " + (n.tipo === "libro" ? "libro" : "liga");
+    elemento("small", n.tipo === "libro" ? "📚 Libro" : "🔗 Liga", nota);
+    elemento("h3", n.titulo, nota);
+    if (n.autor) elemento("small", "de " + n.autor, nota);
+    elemento("p", n.comentario, nota);
+    const href = urlSegura(n.url);
+    if (href) {
+      const a = elemento("a", "Abrir en " + new URL(href).hostname + " ↗", nota);
+      a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer nofollow ugc";
+    }
+    const fecha = new Date(n.creado_en).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+    elemento("small", "— " + (n.nombre || "Anónimo") + " · " + fecha, nota).style.marginTop = "12px";
+  }
+  $("#mensajeMuro").textContent = visibles.length ? "" : "Todavía no hay notas que mostrar.";
+  $("#mensajeMuro").hidden = visibles.length > 0;
+}
+
+async function cargar() {
+  const boton = $("#mas");
+  boton.disabled = true;
+  try {
+    const res = await api("recomendaciones?select=id,tipo,titulo,autor,url,comentario,nombre,creado_en" +
+      "&order=creado_en.desc,id.desc&limit=" + POR_PAGINA + "&offset=" + notas.length);
+    const nuevas = await res.json();
+    const vistas = new Set(notas.map((n) => n.id));
+    notas.push(...nuevas.filter((n) => !vistas.has(n.id)));
+    boton.hidden = nuevas.length < POR_PAGINA;
+    pintar();
+  } catch (e) {
+    console.error(e);
+    $("#mensajeMuro").hidden = false;
+    $("#mensajeMuro").textContent = "No se pudo cargar el mural. Intenta recargar la página.";
+  } finally { boton.disabled = false; }
+}
+
+function ajustarCampos() {
+  const esLibro = form.tipo.value === "libro";
+  $("#campoAutor").hidden = !esLibro;
+  $("#etiquetaTitulo").textContent = esLibro ? "Título del libro" : "Título de la liga";
+  $("#etiquetaUrl").textContent = esLibro ? "Liga (opcional)" : "Liga";
+  form.url.required = !esLibro;
+}
+
+form.addEventListener("submit", async (evento) => {
+  evento.preventDefault();
+  const estado = $("#estado");
+  if (form.sitio_web.value) return; // trampa para robots sencillos
+  const dato = (c) => form.elements[c].value.trim();
+  const nota = {
+    tipo: dato("tipo"),
+    titulo: dato("titulo"),
+    autor: dato("tipo") === "libro" ? dato("autor") || null : null,
+    url: urlSegura(dato("url")),
+    comentario: dato("comentario"),
+    nombre: dato("nombre") || null,
+  };
+  if (!nota.titulo || !nota.comentario) { estado.textContent = "Escribe un título y un comentario."; return; }
+  if ((dato("url") && !nota.url) || (nota.tipo === "liga" && !nota.url)) {
+    estado.textContent = "Revisa la liga: debe ser una dirección web válida."; return;
+  }
+  $("#enviar").disabled = true;
+  estado.textContent = "Enviando...";
+  try {
+    if (DEMO) {
+      notas.unshift({ ...nota, id: Date.now(), creado_en: new Date().toISOString() });
+      pintar();
+      estado.textContent = "¡Pegada! (solo en modo de prueba)";
+    } else {
+      await api("recomendaciones", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(nota) });
+      estado.textContent = "¡Gracias! Tu nota aparecerá cuando sea aprobada.";
+    }
+    form.reset();
+    ajustarCampos();
+  } catch (e) {
+    console.error(e);
+    estado.textContent = e.message.includes("LIMITE")
+      ? "Se están recibiendo muchas notas. Intenta de nuevo en un minuto."
+      : "No se pudo enviar. Tu texto sigue aquí; inténtalo de nuevo.";
+  } finally { $("#enviar").disabled = false; }
+});
+
+form.tipo.addEventListener("change", ajustarCampos);
+$("#buscar").addEventListener("input", pintar);
+$("#mas").addEventListener("click", cargar);
+document.querySelectorAll("[data-filtro]").forEach((b) => b.addEventListener("click", () => {
+  filtro = b.dataset.filtro;
+  document.querySelectorAll("[data-filtro]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  pintar();
+}));
+
+ajustarCampos();
+if (DEMO) {
+  $("#aviso").hidden = false;
+  notas = [
+    { id: 1, tipo: "libro", titulo: "Pedro Páramo", autor: "Juan Rulfo", comentario: "Breve e inolvidable. (Nota de ejemplo)", nombre: "Ejemplo", creado_en: new Date().toISOString() },
+    { id: 2, tipo: "liga", titulo: "Proyecto Gutenberg", url: "https://www.gutenberg.org/", comentario: "Libros de dominio público para leer gratis. (Nota de ejemplo)", nombre: "Ejemplo", creado_en: new Date().toISOString() },
+  ];
+  pintar();
+} else {
+  cargar();
+}
+</script>
+</body>
+</html>
